@@ -68,7 +68,12 @@ pub fn ready(api: &Api, args: &Args) -> Result<String> {
         return refuse(format!("GitHub did not say which id PR #{number} has"));
     }
     let reply = api.graphql(MARK_READY, json!({ "id": id }))?;
-    if reply["data"]["markPullRequestReadyForReview"]["pullRequest"]["isDraft"] != false {
+    // The answer may leave the pull request out; then it is read again.
+    let done = match reply["data"]["markPullRequestReadyForReview"]["pullRequest"]["isDraft"].as_bool() {
+        Some(draft) => !draft,
+        None => api.get(&format!("/pulls/{number}"), &[])?["draft"] == false,
+    };
+    if !done {
         return refuse(format!("GitHub did not confirm that PR #{number} is ready for review"));
     }
     Ok(format!("PR #{number} is now ready for review"))

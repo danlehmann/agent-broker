@@ -193,7 +193,14 @@ impl Api<'_> {
             serde_json::from_slice(&bytes).or_else(|_| refuse("GitHub POST /graphql: reply is not JSON"))?;
         // Failures come with status 200.
         if let Some(errors) = reply["errors"].as_array().filter(|e| !e.is_empty()) {
-            let said: Vec<&str> = errors.iter().map(|e| text(&e["message"])).collect();
+            let said: Vec<&str> = errors
+                .iter()
+                .map(|e| {
+                    Some(text(&e["message"]))
+                        .filter(|m| !m.is_empty())
+                        .unwrap_or("an error without a message")
+                })
+                .collect();
             return refuse(format!("GitHub POST /graphql: {}", head(&said.join("; "), 2000)));
         }
         Ok(reply)

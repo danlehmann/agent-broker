@@ -21,7 +21,7 @@ pub fn esc(text: &str) -> String {
 
 /// Under the tools of a repo entry.
 const READY_NOTE: &str = "<p class=\"muted\">With <code>github_pr_ready</code>, agents can open pull requests \
-     that are ready for review and take their drafts out of draft. Without it, every pull request \
+     that are ready for review, and take any draft from a branch with the prefix out of draft. Without it, every pull request \
      stays a draft until you do that yourself.</p>";
 
 /// Where a GitHub token is typed. Not a password field: a browser would offer to save the

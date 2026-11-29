@@ -276,6 +276,9 @@ fn pull_requests() {
         assert!(sent["query"].as_str().unwrap().contains("markPullRequestReadyForReview"));
         assert!(seen.last().unwrap().headers.contains("authorization: bearer"));
     }
+    // An answer without the pull request is not a failure if the pull request is ready now.
+    w.api.on("POST /graphql", json!({"data": {"markPullRequestReadyForReview": {"pullRequest": null}}}));
+    assert!(w.err("github_pr_ready", json!({"number": 7})).contains("did not confirm"));
     w.api.on("POST /graphql", json!({"data": null, "errors": [{"message": "no rights"}]}));
     assert_eq!(w.err("github_pr_ready", json!({"number": 7})), "GitHub POST /graphql: no rights");
     w.api.on("GET /repos/o/a/pulls/7", draft_pr(false, "open"));
