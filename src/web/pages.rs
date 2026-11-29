@@ -1,6 +1,7 @@
 //! The HTML of the web UI. No scripts and nothing loaded from elsewhere.
 
 use super::store::{Account, AuditRow, RepoRow, User};
+use crate::github::READY;
 
 /// Text as HTML text or as an attribute value.
 pub fn esc(text: &str) -> String {
@@ -17,6 +18,11 @@ pub fn esc(text: &str) -> String {
     }
     out
 }
+
+/// Under the tools of a repo entry.
+const READY_NOTE: &str = "<p class=\"muted\">With <code>github_pr_ready</code>, agents can open pull requests \
+     that are ready for review and take their drafts out of draft. Without it, every pull request \
+     stays a draft until you do that yourself.</p>";
 
 /// Where a GitHub token is typed. Not a password field: a browser would offer to save the
 /// token as the password of this site, over the real one. The style hides it where supported.
@@ -146,6 +152,7 @@ impl Frame<'_> {
                     "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\"{checked}> {tool}</label>"
                 ));
             }
+            edit.push_str(READY_NOTE);
             let checked = if repo.enabled { " checked" } else { "" };
             edit.push_str(&format!(
                 "<br><label class=\"check\"><input type=\"checkbox\" name=\"enabled\" value=\"1\"{checked}> \
@@ -193,10 +200,13 @@ impl Frame<'_> {
              <label>Enabled tools</label>",
         );
         for tool in tools {
+            // What other people get asked to look at starts as the human's decision.
+            let checked = if *tool == READY { "" } else { " checked" };
             add.push_str(&format!(
-                "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\" checked> {tool}</label>"
+                "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\"{checked}> {tool}</label>"
             ));
         }
+        add.push_str(READY_NOTE);
         add.push_str("<br><button>Add repo</button>");
         body.push_str(&format!("<section><h2>Add a repo</h2>{}</section>", self.form("repos/add", "", &add)));
         self.page("repos", "Repos", &body)

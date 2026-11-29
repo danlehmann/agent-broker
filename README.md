@@ -34,6 +34,11 @@ socket), authenticator-app codes for logging in, and a build on macOS.
    account, type the code, and confirm on the page.
 5. Give the agent's harness the MCP server `{"command": "agent-broker", "args": ["mcp"]}`.
 
+Pull requests that agents open are drafts, and marking them ready for review is left to you.
+Where that is in the way, tick `github_pr_ready` in the repo entry's tools: agents can then
+open pull requests ready for review and take their own drafts out of draft. Merging stays
+with you either way.
+
 ### Someone else's repo
 
 To have agents work on a repo you cannot push to, fork it on GitHub and add the fork, ticking
