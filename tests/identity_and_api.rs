@@ -255,6 +255,56 @@ fn pull_requests() {
         assert!(seen[0].headers.contains("x-github-api-version: 2022-11-28"));
         assert!(seen[0].headers.contains("user-agent: agent-broker"));
     }
+    // Ready for review at once, and out of draft later: both only where the human allowed it.
+    let text = w.ok("github_pr_create", json!({"branch": "daniel/x", "title": "T", "draft": false}));
+    assert_eq!(text, "opened PR, ready for review, #7: http://x/7");
+    assert_eq!(serde_json::from_str::<Value>(&w.api.seen.lock().unwrap()[1].body).unwrap()["draft"], false);
+    let draft_pr = |draft: bool, state: &str| {
+        json!({"number": 7, "node_id": "PR_x", "state": state, "draft": draft,
+               "head": {"ref": "daniel/x", "repo": own}, "base": {"repo": own}})
+    };
+    w.api.on("GET /repos/o/a/pulls/7", draft_pr(true, "open"));
+    w.api.on(
+        "POST /graphql",
+        json!({"data": {"markPullRequestReadyForReview": {"pullRequest": {"isDraft": false}}}}),
+    );
+    assert_eq!(w.ok("github_pr_ready", json!({"number": 7})), "PR #7 is now ready for review");
+    {
+        let seen = w.api.seen.lock().unwrap();
+        let sent: Value = serde_json::from_str(&seen.last().unwrap().body).unwrap();
+        assert_eq!(sent["variables"], json!({"id": "PR_x"}));
+        assert!(sent["query"].as_str().unwrap().contains("markPullRequestReadyForReview"));
+        assert!(seen.last().unwrap().headers.contains("authorization: bearer"));
+    }
+    // An answer without the pull request is not a failure if the pull request is ready now.
+    w.api.on("POST /graphql", json!({"data": {"markPullRequestReadyForReview": {"pullRequest": null}}}));
+    assert!(w.err("github_pr_ready", json!({"number": 7})).contains("did not confirm"));
+    w.api.on("POST /graphql", json!({"data": null, "errors": [{"message": "no rights"}]}));
+    assert_eq!(w.err("github_pr_ready", json!({"number": 7})), "GitHub POST /graphql: no rights");
+    w.api.on("GET /repos/o/a/pulls/7", draft_pr(false, "open"));
+    assert_eq!(w.ok("github_pr_ready", json!({"number": 7})), "PR #7 is already ready for review");
+    w.api.on("GET /repos/o/a/pulls/7", draft_pr(true, "closed"));
+    assert_eq!(w.err("github_pr_ready", json!({"number": 7})), "PR #7 is not open");
+    let other = json!({"number": 7, "node_id": "PR_x", "state": "open", "draft": true,
+                       "head": {"ref": "bob/x", "repo": own}, "base": {"repo": own}});
+    w.api.on("GET /repos/o/a/pulls/7", other);
+    assert!(w.err("github_pr_ready", json!({"number": 7})).contains("is not from a daniel/* branch"));
+    {
+        let db = &w.broker.db;
+        let tools = "github_pr_create github_pr_update";
+        db.conn().execute("UPDATE resources SET enabled_tools = ?1", [tools]).unwrap();
+    }
+    let before = w.api.writes().len();
+    let text = w.err("github_pr_create", json!({"branch": "daniel/x", "title": "T", "draft": false}));
+    assert!(text.starts_with("pull requests of o/a are opened as drafts: github_pr_ready is not enabled"));
+    assert_eq!(w.err("github_pr_ready", json!({"number": 7})), "github_pr_ready is not enabled for o/a");
+    assert_eq!(w.api.writes().len(), before);
+    w.ok("github_pr_create", json!({"branch": "daniel/x", "title": "T", "draft": true}));
+    {
+        let db = &w.broker.db;
+        let all: Vec<&str> = agent_broker::github::TOOLS.iter().map(|t| t.name).collect();
+        db.conn().execute("UPDATE resources SET enabled_tools = ?1", [all.join(" ")]).unwrap();
+    }
     assert!(w.err("github_pr_create", json!({"branch": "main", "title": "T"})).contains("plain name"));
     let text = w.err("github_pr_create", json!({"branch": "daniel/x", "title": "T", "base": "a..b"}));
     assert!(text.contains("plain branch"));

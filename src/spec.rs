@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn declarations_are_consistent() {
-        assert_eq!(tools().len(), 10);
+        assert_eq!(tools().len(), 11);
         for t in tools() {
             assert!(t.name.starts_with("github_"));
             assert_eq!(t.takes_repo(), t.name != "github_repos");

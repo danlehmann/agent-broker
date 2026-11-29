@@ -182,7 +182,38 @@ impl Api<'_> {
         body: Option<&Value>,
         limit: u64,
     ) -> Result<Vec<u8>> {
-        let path = self.full_path(path);
+        self.request_at(method, self.full_path(path), query, body, limit)
+    }
+
+    /// One mutation of GitHub's GraphQL API, for the few things its REST API cannot do.
+    pub fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
+        let body = serde_json::json!({"query": query, "variables": variables});
+        let bytes = self.request_at("POST", "/graphql".into(), &[], Some(&body), MAX_JSON)?;
+        let reply: Value =
+            serde_json::from_slice(&bytes).or_else(|_| refuse("GitHub POST /graphql: reply is not JSON"))?;
+        // Failures come with status 200.
+        if let Some(errors) = reply["errors"].as_array().filter(|e| !e.is_empty()) {
+            let said: Vec<&str> = errors
+                .iter()
+                .map(|e| {
+                    Some(text(&e["message"]))
+                        .filter(|m| !m.is_empty())
+                        .unwrap_or("an error without a message")
+                })
+                .collect();
+            return refuse(format!("GitHub POST /graphql: {}", head(&said.join("; "), 2000)));
+        }
+        Ok(reply)
+    }
+
+    fn request_at(
+        &self,
+        method: &str,
+        path: String,
+        query: &[(&str, &str)],
+        body: Option<&Value>,
+        limit: u64,
+    ) -> Result<Vec<u8>> {
         let fail = |why: String| refuse(format!("GitHub {method} {path}: {why}"));
         let mut url = format!("{}{path}", self.gh.endpoints.api);
         for (i, (k, v)) in query.iter().enumerate() {

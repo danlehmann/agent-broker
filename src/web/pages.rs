@@ -1,6 +1,7 @@
 //! The HTML of the web UI. No scripts and nothing loaded from elsewhere.
 
 use super::store::{Account, AuditRow, RepoRow, User};
+use crate::github::READY;
 
 /// Text as HTML text or as an attribute value.
 pub fn esc(text: &str) -> String {
@@ -18,6 +19,16 @@ pub fn esc(text: &str) -> String {
     out
 }
 
+/// Under the tools of a repo entry.
+const READY_NOTE: &str = "<p class=\"muted\">With <code>github_pr_ready</code>, agents can open pull requests \
+     that are ready for review, and take any draft from a branch with the prefix out of draft. Without it, every pull request \
+     stays a draft until you do that yourself.</p>";
+
+/// Where a GitHub token is typed. Not a password field: a browser would offer to save the
+/// token as the password of this site, over the real one. The style hides it where supported.
+const TOKEN_FIELD: &str = "<input type=\"text\" class=\"secret\" name=\"token\" autocomplete=\"off\" \
+     autocapitalize=\"off\" spellcheck=\"false\" required>";
+
 const STYLE: &str = "
 body { font: 15px/1.45 system-ui, sans-serif; margin: 0; color: #1c1c1c; background: #f6f6f4; }
 header { background: #23272e; color: #fff; padding: .6rem 1.2rem; display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap; }
@@ -29,6 +40,7 @@ h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .3rem .6rem .3rem 0; vertical-align: top; border-bottom: 1px solid #eee; }
 label { display: block; margin: .5rem 0 .15rem; font-weight: 600; }
 input[type=text], input[type=password] { width: 100%; max-width: 26rem; padding: .35rem; box-sizing: border-box; }
+input.secret { -webkit-text-security: disc; }
 label.check { display: inline-block; font-weight: 400; margin: .1rem 1rem .1rem 0; }
 button { padding: .35rem .8rem; margin-top: .6rem; } button.danger { color: #a40000; }
 form.inline { display: inline; } form.inline button { margin: 0 .3rem 0 0; }
@@ -140,13 +152,13 @@ impl Frame<'_> {
                     "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\"{checked}> {tool}</label>"
                 ));
             }
+            edit.push_str(READY_NOTE);
             let checked = if repo.enabled { " checked" } else { "" };
             edit.push_str(&format!(
                 "<br><label class=\"check\"><input type=\"checkbox\" name=\"enabled\" value=\"1\"{checked}> \
                  Agents may use this repo</label><br><button>Save</button>"
             ));
-            let token = "<label>Replace the token</label>\
-                 <input type=\"password\" name=\"token\" autocomplete=\"off\" required> <button>Replace</button>";
+            let token = format!("<label>Replace the token</label>{TOKEN_FIELD} <button>Replace</button>");
             let upstream = match repo.upstream.as_str() {
                 "" => String::new(),
                 upstream if repo.upstream_default.is_empty() => format!(
@@ -165,14 +177,14 @@ impl Frame<'_> {
                  <span class=\"muted\">{verified}</span></p>{upstream}{}{}<p>{}{}</p></section>",
                 esc(&repo.full_name),
                 self.form(&format!("repos/{}/edit", repo.id), "", &edit),
-                self.form(&format!("repos/{}/token", repo.id), "", token),
+                self.form(&format!("repos/{}/token", repo.id), "", &token),
                 self.button(&format!("repos/{}/check", repo.id), "Check the token", false),
                 self.button(&format!("repos/{}/delete", repo.id), "Delete this entry", true),
             ));
         }
-        let mut add = String::from(
+        let mut add = format!(
             "<label>Repo, as owner/name</label><input type=\"text\" name=\"repo\" required>\
-             <label>Token</label><input type=\"password\" name=\"token\" autocomplete=\"off\" required>\
+             <label>Token</label>{TOKEN_FIELD}\
              <p class=\"muted\">A fine-grained personal access token for this repo only, with \
              Contents and Pull requests set to read and write, and Actions and Commit statuses \
              set to read-only. Do not give it the Workflows permission. It is stored here and \
@@ -188,10 +200,13 @@ impl Frame<'_> {
              <label>Enabled tools</label>",
         );
         for tool in tools {
+            // What other people get asked to look at starts as the human's decision.
+            let checked = if *tool == READY { "" } else { " checked" };
             add.push_str(&format!(
-                "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\" checked> {tool}</label>"
+                "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\"{checked}> {tool}</label>"
             ));
         }
+        add.push_str(READY_NOTE);
         add.push_str("<br><button>Add repo</button>");
         body.push_str(&format!("<section><h2>Add a repo</h2>{}</section>", self.form("repos/add", "", &add)));
         self.page("repos", "Repos", &body)
@@ -299,9 +314,9 @@ impl Frame<'_> {
     }
 
     pub fn account(&self) -> String {
-        let form = "<label>Current password</label><input type=\"password\" name=\"_password\" required>\
-             <label>New password (at least 12 characters)</label><input type=\"password\" name=\"new\" required>\
-             <label>New password again</label><input type=\"password\" name=\"again\" required>\
+        let form = "<label>Current password</label><input type=\"password\" name=\"_password\" autocomplete=\"current-password\" required>\
+             <label>New password (at least 12 characters)</label><input type=\"password\" name=\"new\" autocomplete=\"new-password\" required>\
+             <label>New password again</label><input type=\"password\" name=\"again\" autocomplete=\"new-password\" required>\
              <br><button>Change password</button>";
         let body = format!(
             "<h1>Account</h1><section><h2>Password of {}</h2>{}<p class=\"muted\">Changing it logs out \
@@ -363,13 +378,11 @@ impl Frame<'_> {
     /// Asks for the password again before a sensitive change, keeping what was submitted.
     pub fn confirm(&self, action: &str, fields: &[(String, String)], problem: Option<&str>) -> String {
         let mut inner = String::new();
+        let mut token = false;
         for (name, value) in fields.iter().filter(|(n, _)| n != "_password" && n != "_csrf") {
             // No page gives a token back, not even the one that was just typed.
             if name == "token" {
-                inner.push_str(
-                    "<label>The token, once more</label>\
-                     <input type=\"password\" name=\"token\" autocomplete=\"off\" required>",
-                );
+                token = true;
                 continue;
             }
             inner.push_str(&format!(
@@ -379,9 +392,14 @@ impl Frame<'_> {
             ));
         }
         inner.push_str(
-            "<label>Your password</label><input type=\"password\" name=\"_password\" required autofocus>\
-             <br><button>Continue</button>",
+            "<label>Your password</label><input type=\"password\" name=\"_password\" \
+             autocomplete=\"current-password\" required autofocus>",
         );
+        // After the password: a browser takes the text field before a password for the username.
+        if token {
+            inner.push_str(&format!("<label>The token, once more</label>{TOKEN_FIELD}"));
+        }
+        inner.push_str("<br><button>Continue</button>");
         let body = format!(
             "{}<h1>Confirm with your password</h1><section><p>This changes who can do what, so it \
              needs your password again.</p>{}</section>",
@@ -396,8 +414,8 @@ impl Frame<'_> {
 pub fn login(ok: Option<&str>, err: Option<&str>) -> String {
     let body = format!(
         "<h1>agent-broker</h1>{}<section><form method=\"post\" action=\"/login\">\
-         <label>Username</label><input type=\"text\" name=\"username\" required autofocus>\
-         <label>Password</label><input type=\"password\" name=\"password\" required>\
+         <label>Username</label><input type=\"text\" name=\"username\" autocomplete=\"username\" required autofocus>\
+         <label>Password</label><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required>\
          <br><button>Log in</button></form></section>",
         notices(ok, err)
     );
@@ -421,8 +439,8 @@ pub fn setup(token: &str, user: Option<&str>, err: Option<(&str, &str)>) -> Stri
     };
     let body = format!(
         "<h1>{}</h1>{}<section><form method=\"post\" action=\"/setup/{}\">{name}\
-         <label>New password (at least 12 characters)</label><input type=\"password\" name=\"new\" required>\
-         <label>New password again</label><input type=\"password\" name=\"again\" required>\
+         <label>New password (at least 12 characters)</label><input type=\"password\" name=\"new\" autocomplete=\"new-password\" required>\
+         <label>New password again</label><input type=\"password\" name=\"again\" autocomplete=\"new-password\" required>\
          <br><button>Set password</button></form></section>",
         esc(&title),
         notices(None, err.map(|(_, problem)| problem)),

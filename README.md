@@ -5,8 +5,8 @@ Lets AI coding agents use GitHub without ever holding a GitHub token.
 A daemon under its own unix account holds the tokens. Agents run under other accounts on the
 same machine and reach it through `agent-broker mcp`, an MCP server over stdio. The daemon
 identifies the caller by its unix account and enforces rules that GitHub's token permissions
-cannot express, such as "only branches starting with `yourname/`" and "pull requests are always
-drafts".
+cannot express, such as "only branches starting with `yourname/`" and "pull requests start as
+drafts unless you allow otherwise".
 
 It protects the tokens and limits what can be done with them through the broker. It does
 **not** make agent-written code safe to run: anything a build executes runs with the
@@ -34,11 +34,17 @@ socket), authenticator-app codes for logging in, and a build on macOS.
    account, type the code, and confirm on the page.
 5. Give the agent's harness the MCP server `{"command": "agent-broker", "args": ["mcp"]}`.
 
+Pull requests that agents open are drafts, and marking them ready for review is left to you.
+Where that is in the way, tick `github_pr_ready` in the repo entry's tools: agents can then
+open pull requests ready for review, and take any draft from a branch with the prefix out of
+draft. Merging stays
+with you either way.
+
 ### Someone else's repo
 
 To have agents work on a repo you cannot push to, fork it on GitHub and add the fork, ticking
 "This is my fork, and pull requests go to the repo it was forked from". Agents then push to
-your fork, under the branch prefix, and open and follow draft pull requests in the other repo.
+your fork, under the branch prefix, and open and follow pull requests in the other repo.
 `github_fetch` gets every branch without the prefix from the other repo, so agents start from
 its current state and not from your fork's copy of it.
 

@@ -2,12 +2,22 @@
 
 use serde_json::{Map, Value, json};
 
+use super::READY;
 use super::api::{Api, MAX_ITEMS, text};
 use super::rules::check_own_pr;
 use crate::error::{Result, refuse};
 use crate::spec::{Args, int_arg, str_arg};
 
 pub fn create(api: &Api, args: &Args) -> Result<String> {
+    // Only an outright draft=false asks for a pull request that is ready for review.
+    let draft = args.get("draft").and_then(Value::as_bool) != Some(false);
+    if !draft && !api.entry.enabled_tools.iter().any(|t| t == READY) {
+        return refuse(format!(
+            "pull requests of {} are opened as drafts: {READY} is not enabled for it. Leave out draft; \
+             the human marks the pull request ready for review",
+            api.entry.full_name
+        ));
+    }
     let branch = str_arg(args, "branch").unwrap_or_default();
     // From a fork, the branch is named with the fork's owner.
     let head = match api.entry.is_fork() {
@@ -29,7 +39,7 @@ pub fn create(api: &Api, args: &Args) -> Result<String> {
         "body": str_arg(args, "body").unwrap_or(""),
         "head": head,
         "base": base,
-        "draft": true,
+        "draft": draft,
     });
     // GitHub needs the fork's name when both repos have the same owner, where the owner in
     // `head` does not tell them apart.
@@ -37,7 +47,36 @@ pub fn create(api: &Api, args: &Args) -> Result<String> {
         pr["head_repo"] = json!(api.entry.full_name.rsplit('/').next().unwrap_or_default());
     }
     let pr = api.send("POST", "/pulls", &pr)?;
-    Ok(format!("opened draft PR #{}: {}", pr["number"], text(&pr["html_url"])))
+    let kind = if draft { "draft PR" } else { "PR, ready for review," };
+    Ok(format!("opened {kind} #{}: {}", pr["number"], text(&pr["html_url"])))
+}
+
+/// GitHub's REST API cannot take a pull request out of draft.
+const MARK_READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) \
+     { pullRequest { isDraft } } }";
+
+pub fn ready(api: &Api, args: &Args) -> Result<String> {
+    let (number, pr) = load_own(api, args)?;
+    if pr["state"] != "open" {
+        return refuse(format!("PR #{number} is not open"));
+    }
+    if pr["draft"] != true {
+        return Ok(format!("PR #{number} is already ready for review"));
+    }
+    let id = text(&pr["node_id"]);
+    if id.is_empty() {
+        return refuse(format!("GitHub did not say which id PR #{number} has"));
+    }
+    let reply = api.graphql(MARK_READY, json!({ "id": id }))?;
+    // The answer may leave the pull request out; then it is read again.
+    let done = match reply["data"]["markPullRequestReadyForReview"]["pullRequest"]["isDraft"].as_bool() {
+        Some(draft) => !draft,
+        None => api.get(&format!("/pulls/{number}"), &[])?["draft"] == false,
+    };
+    if !done {
+        return refuse(format!("GitHub did not confirm that PR #{number} is ready for review"));
+    }
+    Ok(format!("PR #{number} is now ready for review"))
 }
 
 /// Loads the PR and checks that it comes from one of the caller's branches.

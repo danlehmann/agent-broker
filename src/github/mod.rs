@@ -21,6 +21,9 @@ use crate::spec::{Args, Flow, Tool, Type, str_arg};
 
 pub use push::{Begun, PendingPush};
 
+/// The tool that lets agents take a pull request out of draft. Off in a new repo entry.
+pub const READY: &str = "github_pr_ready";
+
 use Type::{Boolean, Integer, String as Str};
 
 pub static TOOLS: &[Tool] = &[
@@ -49,14 +52,21 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "github_pr_create",
-        description: "Open a draft pull request for an already pushed branch. Marking it ready for review and merging are left to the human. For a fork (see `github_repos`) it is opened in the repo it was forked from, where other people see it under the human's name.",
+        description: "Open a draft pull request for an already pushed branch. Merging is left to the human, and so is marking it ready for review, unless `github_pr_ready` is enabled for the repo (see `github_repos`); then draft=false opens it ready for review at once. For a fork (see `github_repos`) it is opened in the repo it was forked from, where other people see it under the human's name.",
         args: &[
             ("branch", Str, true),
             ("title", Str, true),
             ("repo", Str, false),
             ("body", Str, false),
             ("base", Str, false),
+            ("draft", Boolean, false),
         ],
+        flow: Flow::Plain,
+    },
+    Tool {
+        name: "github_pr_ready",
+        description: "Mark a draft PR from a branch with the repo's branch prefix as ready for review. Other people are then asked to look at it, under the human's name. Not enabled unless the human switched it on for the repo.",
+        args: &[("number", Integer, true), ("repo", Str, false)],
         flow: Flow::Plain,
     },
     Tool {
@@ -227,6 +237,7 @@ impl GitHub {
             "github_fetch" => self.fetch(entry, str_arg(args, "branch"), local, max_blob)?,
             "github_pr_create" => pulls::create(&api, args)?.into(),
             "github_pr_update" => pulls::update(&api, args)?.into(),
+            "github_pr_ready" => pulls::ready(&api, args)?.into(),
             "github_pr_comment" => pulls::comment(&api, args)?.into(),
             "github_pr_list" => pulls::list(&api, args)?.into(),
             "github_pr_view" => pulls::view(&api, args)?.into(),
