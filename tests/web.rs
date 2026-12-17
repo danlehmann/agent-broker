@@ -261,6 +261,7 @@ fn a_fresh_install_is_set_up_through_the_link_the_daemon_prints() {
     // A new entry is offered with every tool but the one that takes pull requests out of draft.
     let page = s.get(&bob, "repos").body;
     assert!(page.contains("name=\"tool\" value=\"github_pr_ready\"> github_pr_ready"));
+    assert!(page.contains("name=\"tool\" value=\"github_pr_retarget\"> github_pr_retarget"));
     assert!(page.contains("name=\"tool\" value=\"github_pr_create\" checked>"));
     // With an admin who can log in there is no such link, and the old one is over.
     assert_eq!(s.web.first_run_link().unwrap(), None);

@@ -24,6 +24,13 @@ pub use push::{Begun, PendingPush};
 /// The tool that lets agents take a pull request out of draft. Off in a new repo entry.
 pub const READY: &str = "github_pr_ready";
 
+/// The tool that changes where a pull request goes.
+pub const RETARGET: &str = "github_pr_retarget";
+
+/// Tools that are unticked when a repo is added: what they do, other people get to see or
+/// act on, so it starts as the human's decision.
+pub const OFF_AT_FIRST: &[&str] = &[READY, RETARGET];
+
 use Type::{Boolean, Integer, String as Str};
 
 pub static TOOLS: &[Tool] = &[
@@ -79,6 +86,12 @@ pub static TOOLS: &[Tool] = &[
             ("body", Str, false),
             ("state", Str, false),
         ],
+        flow: Flow::Plain,
+    },
+    Tool {
+        name: "github_pr_retarget",
+        description: "Change the branch that an open PR from a branch with the repo's branch prefix goes into. `base` is another branch of the repo that has the PR; for a fork (see `github_repos`) that is the repo it was forked from, not the fork. It does not touch the commits: to put them on top of the new base, rebase locally and use github_push with force=true. Other people see the change under the human's name, and review comments can become outdated. Refused while auto-merge is on for the PR. Not enabled unless the human switched it on for the repo.",
+        args: &[("number", Integer, true), ("base", Str, true), ("repo", Str, false)],
         flow: Flow::Plain,
     },
     Tool {
@@ -238,6 +251,7 @@ impl GitHub {
             "github_pr_create" => pulls::create(&api, args)?.into(),
             "github_pr_update" => pulls::update(&api, args)?.into(),
             "github_pr_ready" => pulls::ready(&api, args)?.into(),
+            "github_pr_retarget" => pulls::retarget(&api, args)?.into(),
             "github_pr_comment" => pulls::comment(&api, args)?.into(),
             "github_pr_list" => pulls::list(&api, args)?.into(),
             "github_pr_view" => pulls::view(&api, args)?.into(),
