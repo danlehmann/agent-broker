@@ -346,13 +346,32 @@ fn pull_requests() {
     assert_eq!(w.err("github_pr_comment", json!({"number": 2, "body": "x", "reply_to": 5})), refusal);
     let on_line = json!({"number": 2, "body": "x", "path": "f", "line": 3});
     assert_eq!(w.err("github_pr_comment", on_line), refusal);
-    // The branch a PR goes into can be changed, to a plain branch name, and only for own PRs.
-    assert!(w.err("github_pr_update", json!({"number": 1, "base": "a..b"})).contains("plain branch"));
-    assert_eq!(w.err("github_pr_update", json!({"number": 2, "base": "dev"})), refusal);
+    // The branch a PR goes into can be changed: to a plain branch name, for own open PRs, and
+    // not while auto-merge would carry the change through to a merge.
+    assert!(w.err("github_pr_retarget", json!({"number": 1, "base": "a..b"})).contains("plain branch"));
+    assert!(w.err("github_pr_retarget", json!({"number": 1, "base": ""})).contains("plain branch"));
+    assert_eq!(w.err("github_pr_retarget", json!({"number": 2, "base": "dev"})), refusal);
+    assert!(w.err("github_pr_update", json!({"number": 1, "base": "dev"})).contains("base"));
+    let held = |change: Value| {
+        let mut one = pr(1, "daniel/x", own.clone());
+        one.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+        w.api.on("GET /repos/o/a/pulls/1", one);
+        w.err("github_pr_retarget", json!({"number": 1, "base": "dev"}))
+    };
+    assert!(held(json!({"auto_merge": {"merge_method": "squash"}})).contains("auto-merge"));
+    assert_eq!(held(json!({"state": "closed"})), "PR #1 is not open");
+    w.api.on("GET /repos/o/a/pulls/1", pr(1, "daniel/x", own.clone()));
+    assert_eq!(
+        w.ok("github_pr_retarget", json!({"number": 1, "base": "main"})),
+        "PR #1 already goes into main"
+    );
     assert!(w.api.writes().is_empty());
 
     w.api.on("PATCH /repos/o/a/pulls/1", json!({}));
-    assert_eq!(w.ok("github_pr_update", json!({"number": 1, "base": "dev"})), "updated PR #1 (base)");
+    assert_eq!(
+        w.ok("github_pr_retarget", json!({"number": 1, "base": "dev"})),
+        "PR #1 now goes into dev (was main)"
+    );
     {
         let mut seen = w.api.seen.lock().unwrap();
         let body: Value = serde_json::from_str(&seen.last().unwrap().body).unwrap();

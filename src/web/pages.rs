@@ -1,7 +1,7 @@
 //! The HTML of the web UI. No scripts and nothing loaded from elsewhere.
 
 use super::store::{Account, AuditRow, RepoRow, User};
-use crate::github::READY;
+use crate::github::OFF_AT_FIRST;
 
 /// Text as HTML text or as an attribute value.
 pub fn esc(text: &str) -> String {
@@ -22,7 +22,8 @@ pub fn esc(text: &str) -> String {
 /// Under the tools of a repo entry.
 const READY_NOTE: &str = "<p class=\"muted\">With <code>github_pr_ready</code>, agents can open pull requests \
      that are ready for review, and take any draft from a branch with the prefix out of draft. Without it, every pull request \
-     stays a draft until you do that yourself.</p>";
+     stays a draft until you do that yourself. With <code>github_pr_retarget</code>, agents can \
+     change the branch that such a pull request goes into.</p>";
 
 /// Where a GitHub token is typed. Not a password field: a browser would offer to save the
 /// token as the password of this site, over the real one. The style hides it where supported.
@@ -201,7 +202,7 @@ impl Frame<'_> {
         );
         for tool in tools {
             // What other people get asked to look at starts as the human's decision.
-            let checked = if *tool == READY { "" } else { " checked" };
+            let checked = if OFF_AT_FIRST.contains(tool) { "" } else { " checked" };
             add.push_str(&format!(
                 "<label class=\"check\"><input type=\"checkbox\" name=\"tool\" value=\"{tool}\"{checked}> {tool}</label>"
             ));

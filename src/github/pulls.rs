@@ -87,8 +87,8 @@ fn load_own(api: &Api, args: &Args) -> Result<(i64, Value)> {
     Ok((number, pr))
 }
 
-/// What `github_pr_update` can change. `base` is the branch that the pull request goes into.
-const FIELDS: [&str; 4] = ["title", "body", "state", "base"];
+/// What `github_pr_update` can change.
+const FIELDS: [&str; 3] = ["title", "body", "state"];
 
 /// The fields `github_pr_update` is asked to change.
 pub fn changes(args: &Args) -> Result<Map<String, Value>> {
@@ -112,6 +112,28 @@ pub fn update(api: &Api, args: &Args) -> Result<String> {
     let names = names.join(", ");
     api.send("PATCH", &format!("/pulls/{number}"), &Value::Object(change))?;
     Ok(format!("updated PR #{number} ({names})"))
+}
+
+pub fn retarget(api: &Api, args: &Args) -> Result<String> {
+    let base = str_arg(args, "base").unwrap_or_default();
+    let (number, pr) = load_own(api, args)?;
+    if pr["state"] != "open" {
+        return refuse(format!("PR #{number} is not open"));
+    }
+    // With the human's token, auto-merge survives the change, and the PR would then be merged
+    // under the new branch's conditions, which may be none: a merge the human did not choose.
+    if !pr["auto_merge"].is_null() {
+        return refuse(format!(
+            "PR #{number} has auto-merge switched on, so where it goes is the human's decision; \
+             ask them to change the base or to switch auto-merge off"
+        ));
+    }
+    let was = text(&pr["base"]["ref"]);
+    if was == base {
+        return Ok(format!("PR #{number} already goes into {base}"));
+    }
+    api.send("PATCH", &format!("/pulls/{number}"), &json!({ "base": base }))?;
+    Ok(format!("PR #{number} now goes into {base} (was {was})"))
 }
 
 /// Where `github_pr_comment` puts the comment.

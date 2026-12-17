@@ -37,8 +37,8 @@ socket), authenticator-app codes for logging in, and a build on macOS.
 Pull requests that agents open are drafts, and marking them ready for review is left to you.
 Where that is in the way, tick `github_pr_ready` in the repo entry's tools: agents can then
 open pull requests ready for review, and take any draft from a branch with the prefix out of
-draft. Merging stays
-with you either way.
+draft. `github_pr_retarget`, also off at first, lets them change the
+branch that such a pull request goes into. Merging stays with you either way.
 
 ### Someone else's repo
 
