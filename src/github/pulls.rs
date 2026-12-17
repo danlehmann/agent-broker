@@ -87,6 +87,9 @@ fn load_own(api: &Api, args: &Args) -> Result<(i64, Value)> {
     Ok((number, pr))
 }
 
+/// What `github_pr_update` can change. `base` is the branch that the pull request goes into.
+const FIELDS: [&str; 4] = ["title", "body", "state", "base"];
+
 /// The fields `github_pr_update` is asked to change.
 pub fn changes(args: &Args) -> Result<Map<String, Value>> {
     if let Some(state) = str_arg(args, "state")
@@ -94,10 +97,8 @@ pub fn changes(args: &Args) -> Result<Map<String, Value>> {
     {
         return refuse("state must be 'open' or 'closed'");
     }
-    let change: Map<String, Value> = ["title", "body", "state"]
-        .iter()
-        .filter_map(|n| Some((n.to_string(), args.get(*n)?.clone())))
-        .collect();
+    let change: Map<String, Value> =
+        FIELDS.iter().filter_map(|n| Some((n.to_string(), args.get(*n)?.clone()))).collect();
     if change.is_empty() {
         return refuse("nothing to change");
     }
@@ -107,8 +108,7 @@ pub fn changes(args: &Args) -> Result<Map<String, Value>> {
 pub fn update(api: &Api, args: &Args) -> Result<String> {
     let change = changes(args)?;
     let (number, _) = load_own(api, args)?;
-    let names: Vec<&str> =
-        ["title", "body", "state"].into_iter().filter(|n| change.contains_key(*n)).collect();
+    let names: Vec<&str> = FIELDS.into_iter().filter(|n| change.contains_key(*n)).collect();
     let names = names.join(", ");
     api.send("PATCH", &format!("/pulls/{number}"), &Value::Object(change))?;
     Ok(format!("updated PR #{number} ({names})"))

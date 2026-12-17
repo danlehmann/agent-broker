@@ -346,9 +346,19 @@ fn pull_requests() {
     assert_eq!(w.err("github_pr_comment", json!({"number": 2, "body": "x", "reply_to": 5})), refusal);
     let on_line = json!({"number": 2, "body": "x", "path": "f", "line": 3});
     assert_eq!(w.err("github_pr_comment", on_line), refusal);
+    // The branch a PR goes into can be changed, to a plain branch name, and only for own PRs.
+    assert!(w.err("github_pr_update", json!({"number": 1, "base": "a..b"})).contains("plain branch"));
+    assert_eq!(w.err("github_pr_update", json!({"number": 2, "base": "dev"})), refusal);
     assert!(w.api.writes().is_empty());
 
     w.api.on("PATCH /repos/o/a/pulls/1", json!({}));
+    assert_eq!(w.ok("github_pr_update", json!({"number": 1, "base": "dev"})), "updated PR #1 (base)");
+    {
+        let mut seen = w.api.seen.lock().unwrap();
+        let body: Value = serde_json::from_str(&seen.last().unwrap().body).unwrap();
+        assert_eq!(body, json!({"base": "dev"}));
+        seen.retain(|r| r.method == "GET");
+    }
     w.api.on("POST /repos/o/a/issues/1/comments", json!({"html_url": "http://x/c"}));
     let text = w.ok("github_pr_update", json!({"number": 1, "state": "closed", "title": "N"}));
     assert_eq!(text, "updated PR #1 (title, state)");

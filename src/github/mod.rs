@@ -71,13 +71,14 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "github_pr_update",
-        description: "Change title, description or open/closed state of a PR from a branch with the repo's branch prefix.",
+        description: "Change title, description, open/closed state or base branch of a PR from a branch with the repo's branch prefix. `base` names another branch of the same repo for the PR to go into; it does not touch the commits. To put them on top of that branch, rebase locally and use github_push with force=true.",
         args: &[
             ("number", Integer, true),
             ("repo", Str, false),
             ("title", Str, false),
             ("body", Str, false),
             ("state", Str, false),
+            ("base", Str, false),
         ],
         flow: Flow::Plain,
     },
